@@ -1,0 +1,27 @@
+# FEATURE STATUS
+
+## Moderation Audit Logs & Quick Actions — IMPLEMENTED, tested with fakes, NOT tested on live Discord
+
+| Requirement | Status | Notes |
+|---|---|---|
+| 1. Kick logging (audit log, not every leave) | Implemented | `modaudit.handle_kick` |
+| 2. Ban / unban logging, native + commands + other bots, no duplicates | Implemented | permanent vs temp known for Zyn bans; native bans = permanent |
+| 3. Timeout applied / removed / expired | Implemented | expiry via 60 s sweep, no moderator blamed |
+| 4. Forced voice disconnect (`member_disconnect`) vs leave / move / unknown | Implemented | correlation by time + `extra.count`; see limits |
+| 5. Cases page: fields, filters, search, pagination, status | Implemented | existing Cases page extended |
+| 6. Unban / Remove timeout buttons | Implemented | only while active; no Unkick; Reinvite not offered (no invite feature exists) |
+| 7. Security | Implemented | see CHANGELOG |
+| 8. Shared logic, safe migration, Railway | Implemented | additive migration; same SQLite file |
+| 9. Testing | Partial | fakes + headless UI only; live Discord checklist in TEST_REPORT.md |
+| 10. UI consistent, responsive | Implemented | checked at 1440 and 390 px |
+
+### Known limits
+- Voice disconnect attribution is time/count based: Discord's `member_disconnect` entry does not name the victim. Two
+  different people disconnected in the same moment by different moderators may in rare cases be cross-attributed.
+- Each voice exit costs up to 2 audit-log reads (~3.5 s delay before logging); native bans are logged as permanent (Discord does not expose temp bans).
+- Without View Audit Log everything is shown as Unknown / unverified (stated explicitly in the embeds).
+- Dashboard access = existing rule (Discord administrators, owner, configured admin role); there is no separate "moderator" tier.
+- Appeals (`utils/appeals.py`) still unban through their own code; statuses update because they use `create_case`.
+- The dashboard cannot yet create bans/timeouts (only lift them).
+
+### Next (needs explicit approval): Stage 4B — Feature 03, logging filters by role and channel.
