@@ -1,0 +1,262 @@
+# Changelog
+
+## Dashboard — premium metallic stars + interactive pop-up effects (front end only)
+
+Files changed: `web/static/app.js`, `web/static/style.css` (+ new optional tests). Backend, Discord integration, moderation,
+audit logs, quick actions, layout, colors, typography and navigation are untouched.
+
+**Metallic stars**
+- Original artwork kept exactly (same path, gradients, silver look, size and placement). Idle: gentle float, slow rocking
+  rotation (about +/-10 degrees; a full 360 would spin the painted highlights), slow metallic brightness breathing, an
+  occasional light sweep across the metal and an occasional soft glow pulse. Every star has its own timing.
+- Hover (mouse only): scale 1.18, rises about 5% of its height, stronger glow + brightness, tilts toward the cursor (max 14 degrees),
+  a soft reflection that follows the cursor (clipped to the star's silhouette), spring-like easing. Leaving springs back to
+  rest and the idle motion continues (it never stopped).
+- Stars still ignore the mouse below 761 px wide and on touch screens, so they can never sit on top of text or buttons.
+
+**Cards & panels** (protection cards, stat cards, server cards, feature cards, settings panels, tables)
+- Small cards: lift 5 px, scale 1.02, glowing border, deeper shadow, soft cursor-following radial light, very light tilt
+  (about 1.8 degrees max; was about 4 degrees). Big panels (settings groups, tables) stay calmer: 3 px, scale 1.004.
+- Hover state is a class set by one pointer controller with 10 px of hit-slop, so a lifted card does not flicker when the
+  cursor rests on its edge.
+
+**Buttons**: hover scale 1.035, shine sweep on all buttons (was primary only; now transform-based instead of animating `left`),
+press-down (scale .96), spring transitions. Existing ripple kept. No sticky hover on touch.
+
+**Background**: existing monochrome grid + drift kept; added a second, slower drifting light against it. The cursor light now
+moves with `translate` on its own layer instead of repainting a full-screen gradient.
+
+**Quality**: only transform/opacity animations (individual `translate` / `rotate` / `scale` properties so idle, hover and tilt never
+fight over one property); one pointer listener (rAF-throttled, mouse/pen only); zero layout shifts; `prefers-reduced-motion`
+disables idle loops, pop, tilt, light and pointer tracking.
+Removed (replaced, not duplicated): old `floaty`/`twinkle` star animations, old `:hover` card transforms, old 4-degree tilt,
+`shine` keyframes, old pointermove/pointerout handlers.
+
+## Moderation Audit Logs & Quick Actions (standalone feature)
+
+**Who did what, to whom, and why**
+- Kicks, bans/unbans, timeouts applied/removed and **forced voice disconnects** are identified through the Discord audit
+  log and stored as cases: member (name + ID), moderator (name + ID), reason, date/time, server, case number; bans show
+  permanent/temporary; timeouts store expiry and real duration; voice disconnects store the original voice channel.
+- Works for Zyn commands, Discord's native moderation UI and other bots. A member leaving is NOT a kick unless the audit
+  log has a matching kick entry; a voice exit is NOT an admin disconnect unless a matching `member_disconnect` entry
+  exists (moves, voluntary exits, lost connections and "no permission" are told apart). No match / no permission =
+  **Unknown / unavailable**, never a guess. A timeout that runs out is marked *expired* with no moderator.
+- No duplicates: audit entries are stored (unique per server) and actions already recorded by Zyn Bot are recognised.
+- Case embeds in the moderation log channel show moderator, reason, duration/expiry, voice channel and origin
+  (audit log / dashboard).
+
+**Dashboard (Cases page, improved in place)**
+- Columns: action, member, moderator, reason, duration, date/time, case number, status (active / expired / reverted / ended).
+- Filters: member (name or ID), moderator (incl. Unknown), action, status, date range; search; pagination (25/page).
+- **Unban** and **Remove timeout** buttons appear only while the punishment is active; confirmation + optional reason;
+  real Discord call; new `unban` / `untimeout` case recorded under the dashboard user (not the bot); list refreshes.
+  Kicks show "Can't be undone" (no fake Unkick; the bot has no invite feature, so no Reinvite button).
+- Security: session + CSRF header on every call, admin check re-done server-side per action, target taken from the stored
+  case (never from the browser), role hierarchy + bot permission checks, server-side busy lock (no double submits),
+  IDs validated, every attempt (also denied) written to `web_actions`.
+- `/unban` and `/untimeout` now use the same service as the buttons (`utils/modactions.py`); `/untimeout` also checks role hierarchy.
+
+**Database (safe, additive)**: `cases` + source, status, ends_at, resolved_at, resolved_by_case, audit_entry_id,
+target_name, moderator_name, channel_id, channel_name; old cases get a status computed once; new table `web_actions`.
+
+**Changed/removed**: 4B-01 `timeout_removed` event and the legacy "Miembro aislado" embed (replaced by case embeds);
+legacy kick/ban/voice embeds are skipped when they would land in the same channel as the case embed.
+Overview "Recent cases" now shows IDs as strings (fixes name lookup for 18-digit IDs).
+
+**Modified files**: `config.py`, `database/db.py`, `database/schema.sql`, `utils/modlog.py`, `utils/helpers.py`,
+`utils/eventtrack.py`, `cogs/logs.py`, `cogs/moderation.py`, `cogs/eventlogs.py`, `cogs/tasks_cog.py`, `web/server.py`,
+`web/static/app.js`, `web/static/style.css`, tests. **New files**: `utils/modaudit.py`, `utils/modactions.py`,
+`tests/test_modaudit.py`, `tests/ui_smoke_cases.py`, `FEATURE_STATUS.md`, `TEST_REPORT.md`.
+
+## Dashboard English labels (frontend only)
+- Log channel names/descriptions and ticket priorities are shown in English in the dashboard (the bot's stored keys and Discord commands are unchanged).
+
+## UI polish — full motion layer (frontend only)
+- Living background (drifting glows, panning grid, cursor light), route progress bar, heading blur-wipe, 3D card tilt, button ripple + shine, gliding sidebar highlight, first-load sidebar stagger, toast exit, scroll-driven reveals, footer wordmark shimmer. Respects `prefers-reduced-motion`.
+
+## UI polish — server picker redesign + motion (frontend only)
+- Server picker is now a card grid (large icon, member count, arrow, dashed "Add the bot" card); fixes stretched server icons.
+- Motion: staggered page/card/row entrance, floating and twinkling stars, breathing background rings, heading sheen, hover lift and cursor spotlight on cards, count-up stat numbers, armed pulse, springy switches. All disabled under `prefers-reduced-motion`.
+
+## UI redesign — dashboard follows the supplied dark glass reference (frontend only)
+- Files changed: `web/static/style.css`, `web/static/app.js`, `web/static/index.html`. No backend, API, database or bot file was touched; the ticket system (bot and dashboard pages) keeps its logic.
+- Design system: near-black canvas with faint grid, grey-to-white gradient headings, glass cards (20px radius), white pill primary buttons, dark pill secondary buttons, badge pills, chrome four-point stars, outlined wordmark footer. Inter font. Dark only.
+- Reusable components in `app.js`: icons, badge, head, empty state, skeleton, search field, `dataTable`, `confirmDialog`, dropdown menus, toasts, sidebar, floating header, footer.
+- Responsive: sidebar becomes a drawer at 900px; tables become stacked cards at 720px.
+- Native `confirm()` replaced by the styled dialog (warning removal, unsaved changes). Fixed: cancelling "leave page" asked twice.
+- Tested with a mocked API in headless Chromium at 1440/1180/820/390px (no JS errors, no horizontal overflow). Not tested against a live bot/Discord.
+
+## Stage 4B — Feature 02: Separate Configurable Logging Channels
+
+**Added**
+- 15 log subcategories (`config.LOG_SUBCATEGORIES`) under the existing 8 categories, e.g. `mensajes_borrados`,
+  `mensajes_editados`, `entradas_salidas`, `cambios_miembros`, `canales`, `roles`, `emojis_stickers`, `invitaciones`,
+  `ajustes_servidor`, `bans`, `casos_gestion`, `antispam`, `antiraid`, `antinuke`, `automod`.
+- `/canaleslog ver | asignar | quitar | silenciar` (admin): give a subcategory its own channel, make it inherit
+  the parent category's channel again, or mute it. `ver` shows the effective destination of everything.
+- **Backward compatible:** a subcategory with no own channel uses its parent category's channel, so servers
+  configured before this update keep receiving everything where they always did. If a subcategory's own channel is
+  deleted or the bot loses permission there, delivery falls back to the parent channel.
+- Existing events (`cogs/logs.py`, anti-spam/raid/nuke, purge, escalation, case edits, warning expiry, and the
+  Feature 4B-01 events) now send to the matching subcategory. Ticket logs and case/sanction logs (`moderacion`,
+  `apelaciones`, `tickets`, `voz`) are unchanged.
+- No migration: subcategories are stored in the existing `log_channels` table. `/setup`, `/config logs` and the
+  dashboard keep working with the original 8 categories only.
+- Tests: `tests/test_logrouting.py`; two earlier tests updated for the new category of warning-expiry / case-edit logs.
+
+**Modified files:** `config.py`, `utils/helpers.py` (send_log), `cogs/logs.py`, `cogs/antispam.py`, `cogs/antiraid.py`,
+`cogs/antinuke.py`, `cogs/moderation.py` (purge log), `cogs/eventlogs.py`, `utils/eventtrack.py`, `utils/escalation.py`,
+`utils/casemgmt.py`, `utils/warnexpiry.py`, `web/server.py` (set-count only counts main categories), `bot.py`,
+`cogs/utility.py`, tests.
+**New files:** `cogs/logrouting.py`, `utils/logrouting.py`, `tests/test_logrouting.py`.
+Ticket system untouched.
+
+## Stage 4B — Feature 01: Expanded Event Tracking
+
+**Added** (new events; the existing ones in `cogs/logs.py` are untouched and not duplicated)
+- Threads renamed / archived / locked / slowmode changed; thread members joining/leaving (off by default).
+- Stage started / edited / ended.
+- Scheduled events created / edited / deleted.
+- AutoMod rules created / edited / deleted (with who, via audit log) and AutoMod actions executed.
+- Reactions cleared in bulk from a message; channel pins updated.
+- Server mute/deafen applied by a moderator in voice (with who); screen share / camera (off by default).
+- Server boosts started / stopped; timeouts removed (with who when the audit log has it).
+- Each event goes to an EXISTING log category (mensajes / miembros / servidor / voz / moderacion / seguridad), so
+  it respects the channels already configured; no channel -> nothing is sent.
+- `/eventos listar` (staff), `/eventos activar|desactivar evento` (admin): per-server toggle. Only deviations from
+  the default are stored (`event_toggles`). Ignored channels/users/roles (existing ignore list) are respected.
+- Duplicate-delivery protection (TTL deduper); a failing listener never propagates.
+- Tests: `tests/test_eventtrack.py`.
+
+**Modified files:** `database/schema.sql`, `bot.py`, `cogs/utility.py`.
+**New files:** `cogs/eventlogs.py`, `utils/eventtrack.py`, `tests/test_eventtrack.py`.
+Ticket system untouched. No new intents or env vars required.
+
+## Stage 4A — Feature 06: Improved Case History and Management
+
+**Added**
+- `/casos lista [usuario] [moderador] [accion] [estado] [dias]` (staff): filtered, paginated case list.
+- `/casos buscar texto [estado]` (staff): search in the reason (wildcards are escaped, parameterized SQL).
+- `/casos editar numero motivo` (staff): edit a reason - admins any case, other staff only their own. The old
+  text is kept.
+- `/casos anular numero motivo` / `/casos restaurar numero` (admin): void / restore a case. Voiding is
+  administrative only: the case is not deleted and the punishment is NOT undone.
+- `/casos auditoria numero` (staff): who changed what and when (edit / void / restore, before and after).
+- Every change is also posted to the moderation log channel.
+- `/caso` now shows voided state, edited marker and appeal status; `/historial` marks voided cases (struck
+  through), edited cases, and shows active / voided counts; `/userinfo` counts only non-voided cases.
+- Safe migration: `cases` gets `voided_at`, `voided_by`, `void_reason`, `edited_at` via `ALTER TABLE` only if
+  missing; new table `case_audit`. Existing cases are untouched. Changes are serialized (no double void).
+- Tests: `tests/test_casemgmt.py`.
+
+**Modified files:** `database/db.py`, `database/schema.sql`, `bot.py`, `cogs/moderation.py`, `cogs/utility.py`.
+**New files:** `cogs/casemgmt.py`, `utils/casemgmt.py`, `tests/test_casemgmt.py`.
+Ticket system untouched.
+
+## Stage 4A — Feature 05: Configurable Warning Expiration
+
+**Added**
+- `/expiracion configurar dias [notificar]` (admin): warnings expire after N days (1-3650); `0` = never (default,
+  so nothing expires until an admin enables it). Reports how many existing warnings already exceed the new period.
+- `/expiracion estado` (staff): current setting and how many warnings are pending expiry.
+- `/expiracion ahora` (admin): run the expiry pass immediately. A background task also runs it every 10 min.
+- Expired warnings are **kept, not deleted**: marked `expired_at`, shown as "caducado" in `/warns` (with active /
+  expired counts), and no longer counted by escalation, `/userinfo`, `/warn` totals or the dashboard total.
+  `/warn` shows when the new warning will expire. Dashboard warning list now exposes `expired_at`.
+- Expiring never punishes or reverses anything; escalation re-arms on the user's next `/warn` as before.
+- Optional log embed in the moderation log channel per pass (toggle with `notificar`).
+- Safe migration: `warns.expired_at` added with `ALTER TABLE` only if missing (+ index); new table
+  `warn_expiry_config`. Existing warnings stay active.
+- Tests: `tests/test_warnexpiry.py`.
+
+**Modified files:** `database/db.py`, `database/schema.sql`, `bot.py`, `cogs/moderation.py`, `cogs/utility.py`,
+`utils/escalation.py`, `web/server.py`.
+**New files:** `cogs/warnexpiry.py`, `utils/warnexpiry.py`, `tests/test_warnexpiry.py`.
+Ticket system untouched.
+
+## Stage 4A — Feature 04: Moderator Activity Reports
+
+**Added**
+- `/modreporte resumen [dias]` (admin): totals (sanctions / reversals / other), breakdown by action type,
+  appeals received / accepted / denied / pending, top moderators, bot-automated actions, and staff-role members
+  with no activity in the period.
+- `/modreporte moderador usuario [dias]` (staff; admins can view anyone, others only themselves): totals,
+  sanctions per day, per-action breakdown, appeals resolved, evidence uploaded, first/last action, latest cases.
+- `/modreporte exportar [dias]` (admin): CSV per moderator (formula-injection safe, Excel-friendly UTF-8 BOM).
+- Period 1-365 days (default 30). Actions by the bot itself (anti-spam, anti-nuke, anti-raid, escalation) are
+  reported separately so they do not distort the human ranking.
+- Read-only: no new tables, no schema change. `/modstats` is unchanged.
+- Tests: `tests/test_modreports.py`.
+
+**Modified files:** `bot.py`, `cogs/utility.py` (help text).
+**New files:** `cogs/modreports.py`, `utils/modreports.py`, `tests/test_modreports.py`.
+Ticket system untouched.
+
+## Stage 4A — Feature 03: Moderation Appeal System
+
+**Added**
+- DM of a ban / temp ban / timeout / warning now carries an **"Apelar este caso"** button (persistent
+  `DynamicItem`, works after restarts and for banned users who can no longer use commands). It opens a modal.
+- `/apelar caso razon` for members still in the server.
+- Staff: `/apelacion lista [estado]`, `ver`, `aceptar [nota]`, `denegar [nota]`. Admin: `/apelacion config
+  [estado] [dias]`.
+- **Accepting undoes the sanction**: unban (and clears the temp-ban timer), removes the timeout, or deletes the
+  warning linked to that case; a normal case (unban / untimeout / unwarn) is created with the reviewer as moderator.
+  Denying is final. The user gets a DM with the decision and optional staff note.
+- New log category `apelaciones` (falls back to the `moderacion` channel if unset; dashboard picks it up automatically).
+- Rules: off by default; one appeal per case; only the punished user can appeal; configurable window (default
+  30 days, 0 = unlimited); max 3 pending per user; nobody can resolve their own appeal; decisions are
+  serialized so a double click cannot resolve twice.
+- New tables `appeal_config`, `appeals` (idempotent; nothing existing altered). Tests: `tests/test_appeals.py`.
+
+**Modified files:** `utils/modlog.py` (button in the punishment DM), `config.py` (log category), `database/db.py`,
+`database/schema.sql`, `bot.py`, `cogs/utility.py`.
+**New files:** `cogs/appeals.py`, `utils/appeals.py`, `tests/test_appeals.py`.
+Ticket system untouched.
+
+## Stage 4A — Feature 02: Evidence Attachments for Moderation Cases
+
+**Added**
+- `/evidencia agregar caso archivo [nota]`, `/evidencia ver caso`, `/evidencia quitar id_evidencia` (staff).
+- Optional `evidencia` attachment on `/warn`, `/ban`, `/kick` and `/timeout`: the file is saved to the case
+  that command creates. A failed upload never undoes the punishment; the reply just says it was not saved.
+- `/caso` now shows how many evidence files a case has.
+- Files are downloaded and stored in `data/evidence/<guild>/` (Discord CDN links expire); limits: 8 MB per
+  file, 10 per case, note up to 200 chars. Filenames are sanitized and paths are confined to `data/evidence/`.
+- Adding / removing evidence is posted to the moderation log channel. Only the uploader or an administrator
+  can remove a file.
+- New table `case_evidence` (idempotent, no existing table altered). Tests: `tests/test_evidence.py`;
+  shared stubs in `tests/stubs.py`.
+
+**Modified files:** `bot.py`, `cogs/moderation.py`, `cogs/utility.py`, `database/schema.sql`.
+**New files:** `cogs/evidence.py`, `utils/evidence.py`, `tests/test_evidence.py`, `tests/stubs.py`.
+Ticket system untouched.
+
+## Stage 4A — Feature 01: Automatic Punishment Escalation
+
+**Added**
+- `/escalada` command group (administrators): `activar`, `agregar`, `quitar`;
+  staff: `lista`, `historial`.
+- Configurable thresholds: "at N warnings -> timeout / kick / ban", with a
+  duration for timeouts (required, max 28d) and temp bans (optional).
+- `/warn` now evaluates escalation after saving the warning and reports the
+  outcome in its reply.
+- Escalation history (`escalation_history`) and a moderation-log embed for every
+  applied or failed escalation; applied escalations also create a normal case
+  (moderator = the bot), visible in `/caso` and `/historial`.
+- New tables `escalation_config`, `escalation_rules`, `escalation_history`
+  (created by the existing idempotent `schema.sql`; no existing table altered).
+- `tests/test_escalation.py`.
+
+**Behavior**
+- Disabled by default; no hardcoded thresholds exist. Nothing happens until an
+  admin defines rules and runs `/escalada activar on`.
+- Only the highest reached threshold applies, once, until the user drops below it
+  (via `/delwarn`, `/clearwarns` or the dashboard), which re-arms it.
+- Per-user lock + partial unique index prevent duplicate punishments.
+
+**Modified files:** `bot.py`, `cogs/moderation.py` (`/warn`), `cogs/utility.py`
+(help text), `database/db.py` (config table list), `database/schema.sql`.
+**New files:** `cogs/escalation.py`, `utils/escalation.py`, `tests/test_escalation.py`.
+Ticket system untouched.
