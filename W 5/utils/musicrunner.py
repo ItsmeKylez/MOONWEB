@@ -201,9 +201,12 @@ class MusicRunner(AudioBackend):
     async def search(self, query: str, requester_id: int = 0) -> list[Track]:
         if wavelink is None:
             raise BackendError("Music is not available (wavelink is not installed).")
+        if not self.nodes:
+            raise BackendError("No music bot is online yet. Add a music bot token in the dashboard (Music page) and enable it.")
         try:
             found = await wavelink.Playable.search(query)
         except Exception as exc:
+            log.warning("music search failed (%s): %r", type(exc).__name__, exc)
             raise BackendError("The audio server could not search right now.") from exc
         if not found:
             return []
