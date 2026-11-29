@@ -228,6 +228,7 @@ class MusicRunner(AudioBackend):
         try:
             await channel.connect(cls=lambda c, ch: wavelink.Player(c, ch, nodes=[node]), self_deaf=True)
         except Exception as exc:
+            log.warning("voice connect failed (%s): %r", type(exc).__name__, exc)
             raise BackendError(f"Could not join the voice channel ({type(exc).__name__}).") from exc
 
     async def play(self, bot_id: int, guild_id: int, track: Track, volume: int) -> None:
@@ -236,6 +237,7 @@ class MusicRunner(AudioBackend):
         except BackendError:
             raise
         except Exception as exc:
+            log.warning("playback failed (%s): %r", type(exc).__name__, exc)
             raise BackendError(f"Playback failed ({type(exc).__name__}).") from exc
 
     async def stop(self, bot_id: int, guild_id: int) -> None:       # AudioBackend.stop
