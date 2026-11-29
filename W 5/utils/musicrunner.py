@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import re
 import time
 
 import discord
@@ -198,19 +200,39 @@ class MusicRunner(AudioBackend):
         c = self.clients.get(bot_id)
         return bool(c and c.get_guild(guild_id))
 
+    async def _find(self, query: str, is_url: bool):
+        """Search helper. YouTube currently refuses playback from datacenter IPs ("requires login"), so by default
+        plain-text searches go to SoundCloud, and a YouTube link is resolved to its title and replayed from SoundCloud.
+        Set MUSIC_SEARCH_SOURCE=youtube (and MUSIC_YOUTUBE_PLAYBACK=1) once YouTube playback works again."""
+        sc = wavelink.TrackSource.SoundCloud
+        if os.getenv("MUSIC_YOUTUBE_PLAYBACK", "0") == "1":
+            if is_url or os.getenv("MUSIC_SEARCH_SOURCE", "soundcloud").lower() != "soundcloud":
+                return await wavelink.Playable.search(query)
+            return await wavelink.Playable.search(query, source=sc)
+        if not is_url:
+            return await wavelink.Playable.search(query, source=sc)
+        if re.search(r"(?:youtube\.com|youtu\.be)/", query):
+            info = await wavelink.Playable.search(query)          # metadata still loads; only streaming is blocked
+            first = (list(info)[0] if info else None)
+            if first is None:
+                return []
+            res = await wavelink.Playable.search(f"{first.author or ''} {first.title}".strip(), source=sc)
+            return [res[0]] if res else []                       # a link means one track, not a result list
+        return await wavelink.Playable.search(query)
+
     async def search(self, query: str, requester_id: int = 0) -> list[Track]:
         if wavelink is None:
             raise BackendError("Music is not available (wavelink is not installed).")
         if not self.nodes:
             raise BackendError("No music bot is online yet. Add a music bot token in the dashboard (Music page) and enable it.")
+        is_url = query.startswith(("http://", "https://"))
         try:
-            found = await wavelink.Playable.search(query)
+            found = await self._find(query, is_url)
         except Exception as exc:
             log.warning("music search failed (%s): %r", type(exc).__name__, exc)
             raise BackendError("The audio server could not search right now.") from exc
         if not found:
             return []
-        is_url = query.startswith(("http://", "https://"))
         items = list(found) if (isinstance(found, wavelink.Playlist) or is_url) else [found[0]]
         return [Track(title=t.title, uri=t.uri or "", length_ms=t.length, requester_id=requester_id,
                       encoded=t, author=t.author or "") for t in items]
