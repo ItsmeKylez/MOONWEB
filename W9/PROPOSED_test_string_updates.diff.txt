@@ -1,0 +1,192 @@
+diff -u a/test_appeals.py b/test_appeals.py
+--- a/tests/test_appeals.py	2026-12-01 00:52:23.392658565 +0000
++++ b/tests/test_appeals.py	2026-12-01 00:52:23.393894585 +0000
+@@ -60,21 +60,21 @@
+ 
+     print("envio")
+     a, e = await appeals.submit(bot, g, user, c_ban, "x" * 20)
+-    check("desactivado -> rechazado", a is None and "activadas" in e)
++    check("desactivado -> rechazado", a is None and "enabled" in e)
+     await db.set("appeal_config", 1, enabled=1)
+     a, e = await appeals.submit(bot, g, user, c_ban, "corto")
+     check("motivo corto rechazado", a is None and "caracteres" in e)
+     a, e = await appeals.submit(bot, g, user, c_other, "x" * 20)
+-    check("caso de otro usuario rechazado", a is None and "a tu nombre" in e)
++    check("caso de otro usuario rechazado", a is None and "under your name" in e)
+     a, e = await appeals.submit(bot, g, user, 9999, "x" * 20)
+     e2 = e
+-    check("caso inexistente = mismo mensaje (sin filtrar info)", a is None and e == "No existe ese caso a tu nombre.")
++    check("caso inexistente = mismo mensaje (sin filtrar info)", a is None and e == "That case doesn't exist under your name.")
+     a, e = await appeals.submit(bot, g, user, c_kick, "x" * 20)
+-    check("kick no apelable", a is None and "no se puede apelar" in e)
++    check("kick no apelable", a is None and "cannot be appealed" in e)
+     a, e = await appeals.submit(bot, g, user, c_ban, "  Fue un error mio, lo siento mucho  ")
+     check("apelacion valida", a and a["status"] == "pending" and a["reason"].startswith("Fue"))
+     a2, e = await appeals.submit(bot, g, user, c_ban, "x" * 20)
+-    check("segunda apelacion del mismo caso rechazada", a2 is None and "ya tiene" in e)
++    check("segunda apelacion del mismo caso rechazada", a2 is None and "already has an appeal" in e)
+     r = await asyncio.gather(*[appeals.submit(bot, g, user, c_to, "y" * 20) for _ in range(5)])
+     check("5 envios simultaneos -> 1 solo registro", sum(1 for x, _ in r if x) == 1
+           and await db.fetchval("SELECT COUNT(*) FROM appeals WHERE case_number=?", (c_to,), 0) == 1)
+@@ -99,9 +99,9 @@
+     ap_ban = await db.fetchone("SELECT * FROM appeals WHERE case_number=?", (c_ban,))
+     mod = U(7)
+     res, e = await appeals.decide(bot, g, U(42), ap_ban["id"], True)
+-    check("no puede resolver la propia", res is None and "propia" in e)
++    check("no puede resolver la propia", res is None and "your own appeal" in e)
+     res, e = await appeals.decide(bot, g, mod, 9999, True)
+-    check("apelacion inexistente", res is None and "No existe" in e)
++    check("apelacion inexistente", res is None and "doesn't exist" in e)
+     await db.execute("INSERT INTO temp_actions (guild_id,user_id,action,expires_at) VALUES (1,42,'ban',?)", (int(time.time()) + 999,))
+     res, e = await appeals.decide(bot, g, mod, ap_ban["id"], True, " perdon ")
+     check("aceptar ban -> desbanea", res and g.unbanned == [42])
+@@ -139,12 +139,12 @@
+     ap, _ = await appeals.submit(bot2, g2, U(60), c, "w" * 20)
+     res, e = await appeals.decide(bot2, g2, mod, ap["id"], True)
+     check("Forbidden al deshacer -> aceptada con aviso, sin excepcion",
+-          res and res["appeal"]["status"] == "accepted" and "a mano" in res["revert_note"])
++          res and res["appeal"]["status"] == "accepted" and "by hand" in res["revert_note"])
+     g3 = G(); g3.unban_error = discord.NotFound()
+     c = await case(bot, g3, "ban", 61)
+     ap, _ = await appeals.submit(bot, g3, U(61), c, "w" * 20)
+     res, e = await appeals.decide(bot, g3, mod, ap["id"], True)
+-    check("NotFound (ya desbaneado) manejado", res and "ya no estaba baneado" in res["revert_note"])
++    check("NotFound (ya desbaneado) manejado", res and "no longer banned" in res["revert_note"])
+ 
+     cc = await case(bot, g, "ban", 70)
+     ap, _ = await appeals.submit(bot, g, U(70), cc, "v" * 20)
+diff -u a/test_casemgmt.py b/test_casemgmt.py
+--- a/tests/test_casemgmt.py	2026-12-01 00:52:23.395044948 +0000
++++ b/tests/test_casemgmt.py	2026-12-01 00:52:23.396198435 +0000
+@@ -132,9 +132,9 @@
+     finally:
+         helpers.send_log = orig
+     line = cm.format_line({"number": 5, "action": "warn", "created_at": 1, "voided_at": 9})
+-    check("linea marca ANULADO", "ANULADO" in line and "#5" in line)
++    check("linea marca ANULADO", "VOIDED" in line and "#5" in line)
+     val = cm.format_value({"user_id": 1, "moderator_id": 2, "reason": "r", "voided_at": 9, "edited_at": 3})
+-    check("valor tachado y marca editado", val.startswith("~~") and "editado" in val)
++    check("valor tachado y marca editado", val.startswith("~~") and "edited" in val)
+     check("valor sin anular no tachado", not cm.format_value({"user_id": 1, "moderator_id": 2, "reason": "r"}).startswith("~~"))
+     await db.execute("INSERT INTO appeals (guild_id,case_number,user_id,reason,status,created_at) VALUES (1,1,10,'x','pending',1)")
+     check("appeal_status", await cm.appeal_status(bot, 1, 1) == "pending" and await cm.appeal_status(bot, 1, 4) is None)
+diff -u a/test_eventtrack.py b/test_eventtrack.py
+--- a/tests/test_eventtrack.py	2026-12-01 00:52:23.399048890 +0000
++++ b/tests/test_eventtrack.py	2026-12-01 00:52:23.399978383 +0000
+@@ -73,18 +73,18 @@
+     b = NS(name="a", archived=False, locked=False, slowmode_delay=0, auto_archive_duration=60)
+     a = NS(name="b", archived=True, locked=False, slowmode_delay=5, auto_archive_duration=60)
+     ch = et.diff_attrs(b, a, et.THREAD_ATTRS)
+-    check("hilo: 3 cambios", [c[0] for c in ch] == ["Nombre", "Archivado", "Modo lento (s)"])
++    check("hilo: 3 cambios", [c[0] for c in ch] == ["Nombre", "Archivado", "Slowmode (s)"])
+     check("hilo: bool legible", ch[1][1:] == ("no", "si"))
+     check("sin cambios -> vacio", et.diff_attrs(b, b, et.THREAD_ATTRS) == [])
+-    check("atributo ausente tolerado", et.diff_attrs(NS(), NS(name=1), {"name": "N"}) == [("N", "*ninguno*", "1")])
++    check("atributo ausente tolerado", et.diff_attrs(NS(), NS(name=1), {"name": "N"}) == [("N", "*none*", "1")])
+     check("valor largo truncado", len(et.diff_attrs(NS(d="x"), NS(d="y" * 999), {"d": "D"})[0][2]) <= 300)
+     check("evento programado: estado", et.diff_attrs(NS(status="scheduled"), NS(status="active"), et.EVENT_ATTRS)[0][0] == "Estado")
+     v = lambda **k: NS(**{"mute": False, "deaf": False, "self_stream": False, "self_video": False, **k})
+-    check("voz servidor mute", et.voice_server_changes(v(), v(mute=True)) == ["silenciado por el servidor"])
+-    check("voz servidor deaf off", et.voice_server_changes(v(deaf=True), v()) == ["ya no esta ensordecido por el servidor"])
++    check("voz servidor mute", et.voice_server_changes(v(), v(mute=True)) == ["server muted"])
++    check("voz servidor deaf off", et.voice_server_changes(v(deaf=True), v()) == ["no longer server deafened"])
+     check("voz servidor sin cambios", et.voice_server_changes(v(), v()) == [])
+     check("voz stream + camara", et.voice_stream_changes(v(), v(self_stream=True, self_video=True)) ==
+-          ["empieza a transmitir pantalla", "enciende la camara"])
++          ["started screen sharing", "turned the camera on"])
+     check("voz stream no confunde mute propio", et.voice_stream_changes(v(), v(mute=True)) == [])
+     emb = et.change_embed("t", 1, [("L%d" % i, "a", "b") for i in range(15)])
+     check("change_embed limita a 10 campos", len(emb.fields) == 10)
+diff -u a/test_evidence.py b/test_evidence.py
+--- a/tests/test_evidence.py	2026-12-01 00:52:23.397268124 +0000
++++ b/tests/test_evidence.py	2026-12-01 00:52:23.398159273 +0000
+@@ -37,7 +37,7 @@
+     sf = evidence.safe_filename
+     check("traversal ../../etc/passwd saneado", "/" not in sf("../../etc/passwd") and ".." not in sf("../../etc/passwd"))
+     check("ruta windows saneada", sf("C:\\x\\y\\foto.png") == "foto.png")
+-    check("nombre vacio -> archivo", sf("") == "archivo" and sf(None) == "archivo")
++    check("nombre vacio -> archivo", sf("") == "file" and sf(None) == "file")
+     check("caracteres raros", sf("ñandú 🔥.png") .endswith(".png") and " " not in sf("a b.png"))
+     check("nombre largo acotado", len(sf("a" * 500 + ".png")) <= 70)
+     v = evidence.validate_attachment
+@@ -67,7 +67,7 @@
+ 
+     print("errores")
+     _, e = await evidence.add(bot, 1, 1, FakeAtt(fail=True), 7)
+-    check("fallo de descarga -> error amable", e and "descargar" in e)
++    check("fallo de descarga -> error amable", e and "download" in e)
+     _, e = await evidence.add(bot, 1, 1, FakeAtt(size=10, data=b"y" * (evidence.MAX_SIZE + 1)), 7)
+     check("size mentirosa pero bytes grandes -> rechazado", e is not None)
+     check("nada guardado tras los fallos", await evidence.count_for_case(bot, 1, 1) == 2)
+diff -u a/test_logrouting.py b/test_logrouting.py
+--- a/tests/test_logrouting.py	2026-12-01 00:52:23.400822939 +0000
++++ b/tests/test_logrouting.py	2026-12-01 00:52:23.401671356 +0000
+@@ -36,10 +36,10 @@
+     check("sub sin nada", cand({}, "antispam") == [])
+ 
+     print("describe")
+-    check("sub heredada", "hereda de **mensajes**" in lr.describe({"mensajes": 5}, "mensajes_borrados"))
++    check("sub heredada", "inherits from **mensajes**" in lr.describe({"mensajes": 5}, "mensajes_borrados"))
+     check("sub propia", lr.describe({"mensajes_borrados": 9}, "mensajes_borrados") == "<#9>")
+-    check("sub silenciada", "silenciado" in lr.describe({"mensajes_borrados": 0, "mensajes": 5}, "mensajes_borrados"))
+-    check("sub sin configurar", lr.describe({}, "antispam") == "sin configurar")
++    check("sub silenciada", "muted" in lr.describe({"mensajes_borrados": 0, "mensajes": 5}, "mensajes_borrados"))
++    check("sub sin configurar", lr.describe({}, "antispam") == "not configured")
+     check("padre", lr.describe({"mensajes": 5}, "mensajes") == "<#5>")
+     ls = lr.lines({"mensajes": 5})
+     check("lines incluye todas las subcategorias", sum(1 for l in ls if l.lstrip().startswith("`")) == len(S))
+@@ -61,8 +61,8 @@
+     me = object()
+     mk = lambda **p: NS(mention="#c", permissions_for=lambda m: NS(**{"view_channel": True, "send_messages": True, "embed_links": True, **p}))
+     check("canal valido", lr.check_channel(mk(), me) is None)
+-    check("falta enviar", "Enviar mensajes" in lr.check_channel(mk(send_messages=False), me))
+-    check("falta embeds + ver", all(x in lr.check_channel(mk(embed_links=False, view_channel=False), me) for x in ("Insertar enlaces", "Ver canal")))
++    check("falta enviar", "Send messages" in lr.check_channel(mk(send_messages=False), me))
++    check("falta embeds + ver", all(x in lr.check_channel(mk(embed_links=False, view_channel=False), me) for x in ("Embed links", "View channel")))
+ 
+     print("send_log con respaldo")
+     class Chan(discord.TextChannel):
+diff -u a/test_modaudit.py b/test_modaudit.py
+--- a/tests/test_modaudit.py	2026-12-01 00:52:23.402480473 +0000
++++ b/tests/test_modaudit.py	2026-12-01 00:52:23.403348875 +0000
+@@ -168,11 +168,11 @@
+     r = await one(db, "SELECT * FROM cases WHERE number=?", n1)
+     check("ban stores moderator+target ids and names", r["moderator_id"] == 7 and r["user_id"] == 42 and r["target_name"] == "bob" and r["moderator_name"] == "alice")
+     check("ban starts active, source bot", r["status"] == "active" and r["source"] == "bot")
+-    check("ban embed says Permanent + Moderador", "Permanente" in embed_text(sent[-1][1]) and "alice" in embed_text(sent[-1][1]))
++    check("ban embed says Permanent + Moderador", "Permanent" in embed_text(sent[-1][1]) and "alice" in embed_text(sent[-1][1]))
+     n2 = await modlog.create_case(bot, g, "unban", tgt, mod, None, notify=False)
+     check("unban reverts the active ban", (await one(db, "SELECT * FROM cases WHERE number=?", n1))["status"] == "reverted"
+           and (await one(db, "SELECT resolved_by_case FROM cases WHERE number=?", n1))["resolved_by_case"] == n2)
+-    check("no reason -> default text stored", (await one(db, "SELECT reason FROM cases WHERE number=?", n2))["reason"] == "Sin motivo indicado")
++    check("no reason -> default text stored", (await one(db, "SELECT reason FROM cases WHERE number=?", n2))["reason"] == "No reason given")
+     t1 = await modlog.create_case(bot, g, "timeout", tgt, mod, "x", 600, notify=False)
+     r = await one(db, "SELECT * FROM cases WHERE number=?", t1)
+     check("timeout gets ends_at = now+duration, active", r["status"] == "active" and abs(r["ends_at"] - (NOW() + 600)) <= 2)
+@@ -240,7 +240,7 @@
+     out = await modaudit.handle_ban(bot, g, target)
+     r = await one(db, "SELECT * FROM cases WHERE action='ban'")
+     check("native ban recorded with moderator/reason/status", out.kind == "recorded" and r["moderator_id"] == 7 and r["reason"] == "scam links" and r["status"] == "active" and r["source"] == "audit")
+-    check("ban embed: permanent, moderator, case number", "Permanente" in embed_text(sent[-1][1]) and "admin" in embed_text(sent[-1][1]) and f"Caso #{r['number']}" in embed_text(sent[-1][1]))
++    check("ban embed: permanent, moderator, case number", "Permanent" in embed_text(sent[-1][1]) and "admin" in embed_text(sent[-1][1]) and f"Caso #{r['number']}" in embed_text(sent[-1][1]))
+     out = await modaudit.handle_ban(bot, g, target)
+     check("duplicate audit entry -> no second case", out.kind == "duplicate" and await count(db, "action='ban'") == 1)
+ 
+@@ -299,7 +299,7 @@
+     r = await one(db, "SELECT * FROM cases WHERE action='timeout'")
+     check("timeout applied by admin recorded", out.kind == "recorded" and r["moderator_id"] == 7 and r["reason"] == "spamming")
+     check("timeout expiration + actual duration stored", abs(r["ends_at"] - int(until.timestamp())) <= 1 and r["duration"] == 600 and r["status"] == "active")
+-    check("timeout embed: ends, duration, moderator", "Termina" in embed_text(sent[-1][1]) and "admin" in embed_text(sent[-1][1]))
++    check("timeout embed: ends, duration, moderator", "Ends" in embed_text(sent[-1][1]) and "admin" in embed_text(sent[-1][1]))
+     out = await modaudit.handle_timeout(bot, g, before, after)
+     check("same audit entry again -> duplicate", out.kind == "duplicate" and await count(db, "action='timeout'") == 1)
+ 
+@@ -409,7 +409,7 @@
+     r = await one(db, "SELECT * FROM cases WHERE action='unban'")
+     check("unban case: moderator = the dashboard user, source dashboard", r["moderator_id"] == 7 and r["source"] == "dashboard" and r["reason"] == "appeal accepted" and r["number"] == res.case_number)
+     check("ban case marked reverted, temp_actions cleared", (await one(db, "SELECT status FROM cases WHERE action='ban'"))["status"] == "reverted" and await one(db, "SELECT 1 FROM temp_actions") is None)
+-    check("embed shows the web origin", "Panel web" in embed_text(sent[-1][1]))
++    check("embed shows the web origin", "Web panel" in embed_text(sent[-1][1]))
+ 
+     db, g, bot = await fresh(); await modlog.create_case(bot, g, "ban", U(42), U(8), "x", notify=False)
+     g.unban_error = discord.NotFound()
